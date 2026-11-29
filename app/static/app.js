@@ -725,7 +725,7 @@ function renderTable(rows) {
 const CAL_GROUPS = [
   { name: "Еда", color: "#7a1f33", cats: ["products", "vegetables", "convenience", "cafe", "fastfood", "nuts", "sweets"] },
   { name: "Дорога", color: "#a8822e", cats: ["transport"] },
-  { name: "Отдаю", color: "#c0563f", cats: ["charity", "gift"] },
+  { name: "Отдаю", color: "#c0563f", cats: ["charity", "gift", "for_others"] },
   { name: "Быт и одежда", color: "#8a7a6a", cats: ["household", "laundry", "housing", "clothes"] },
   { name: "Развитие", color: "#2f5d7a", cats: ["books", "sport"] },
   { name: "Отдых", color: "#5b7a3a", cats: ["leisure"] },

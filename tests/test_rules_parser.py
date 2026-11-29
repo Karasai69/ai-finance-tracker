@@ -107,3 +107,8 @@ def test_sweets_and_bcc():
     assert [(i[0], i[2]) for i in items] == [
         ("sweets", "expense"), ("nuts", "expense"), ("bcc_out", "borrow"), ("bcc_in", "payback"),
     ]
+
+
+def test_purchases_for_others():
+    items, _ = parse("сок брату 700, подарок маме 9000, сок 500")
+    assert [i[0] for i in items] == ["for_others", "gift", "convenience"]
