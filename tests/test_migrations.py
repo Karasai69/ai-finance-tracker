@@ -73,3 +73,29 @@ def test_ten_percent_becomes_savings(tmp_path):
         rows = connection.execute(text("SELECT category, kind FROM transactions ORDER BY id")).all()
         assert [tuple(r) for r in rows] == [("savings", "save"), ("cafe", "expense")]
         assert connection.execute(text("SELECT count(*) FROM budgets")).scalar() == 0
+
+
+def test_old_fastfood_and_sweets_move_to_new_categories(tmp_path):
+    from alembic import command
+
+    from app.migrate import alembic_config
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'move.db'}")
+    with engine.begin() as connection:
+        command.upgrade(alembic_config(connection), "0004")
+        connection.execute(text("INSERT INTO users (id, email, password_hash) VALUES (1, 'a@b.kz', 'x')"))
+        connection.execute(text(
+            "INSERT INTO transactions (user_id, date, amount, category, kind, description) VALUES "
+            "(1, '2026-11-10', 550, 'cafe', 'expense', 'Самсу'), "
+            "(1, '2026-11-11', 1000, 'cafe', 'expense', 'донер'), "
+            "(1, '2026-11-11', 900, 'cafe', 'expense', 'кофе'), "
+            "(1, '2026-11-12', 800, 'nuts', 'expense', 'чипсы'), "
+            "(1, '2026-11-12', 600, 'nuts', 'expense', 'орехи')"
+        ))
+
+    with engine.begin() as connection:
+        run_migrations(connection)
+
+    with engine.connect() as connection:
+        cats = [r[0] for r in connection.execute(text("SELECT category FROM transactions ORDER BY id"))]
+        assert cats == ["fastfood", "fastfood", "cafe", "sweets", "nuts"]
