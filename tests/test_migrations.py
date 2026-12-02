@@ -90,7 +90,8 @@ def test_old_fastfood_and_sweets_move_to_new_categories(tmp_path):
             "(1, '2026-11-11', 1000, 'cafe', 'expense', 'донер'), "
             "(1, '2026-11-11', 900, 'cafe', 'expense', 'кофе'), "
             "(1, '2026-11-12', 800, 'nuts', 'expense', 'чипсы'), "
-            "(1, '2026-11-12', 600, 'nuts', 'expense', 'орехи')"
+            "(1, '2026-11-12', 600, 'nuts', 'expense', 'орехи'), "
+            "(1, '2026-11-13', 700, 'cafe', 'expense', 'Сендвич')"
         ))
 
     with engine.begin() as connection:
@@ -98,4 +99,4 @@ def test_old_fastfood_and_sweets_move_to_new_categories(tmp_path):
 
     with engine.connect() as connection:
         cats = [r[0] for r in connection.execute(text("SELECT category FROM transactions ORDER BY id"))]
-        assert cats == ["fastfood", "fastfood", "cafe", "sweets", "nuts"]
+        assert cats == ["fastfood", "fastfood", "cafe", "sweets", "nuts", "fastfood"]

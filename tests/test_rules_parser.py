@@ -112,3 +112,8 @@ def test_sweets_and_bcc():
 def test_purchases_for_others():
     items, _ = parse("сок брату 700, подарок маме 9000, сок 500")
     assert [i[0] for i in items] == ["for_others", "gift", "convenience"]
+
+
+def test_sandwich_is_fastfood():
+    items, _ = parse("сендвич 700, бутерброд 400, кофе 900")
+    assert [i[0] for i in items] == ["fastfood", "fastfood", "cafe"]
