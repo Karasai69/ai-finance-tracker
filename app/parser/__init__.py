@@ -3,7 +3,7 @@ from datetime import date
 from app.config import settings
 from app.parser.ai import AIParseError, parse_with_ai
 from app.parser.rules import parse_text
-from app.personalize import apply_examples
+from app.personalize import apply_examples, apply_for_others
 from app.schemas import ParseResponse
 
 
@@ -19,6 +19,7 @@ def parse(text: str, today: date | None = None, examples: dict[str, str] | None 
             items = parse_with_ai(text, today, examples)
             if items:
                 items, learned = apply_examples(items, examples)
+                items = apply_for_others(items)
                 return ParseResponse(source="ai", items=items, learned=learned)
             warning = "ИИ не нашёл сумм в тексте, попробовал простой разбор"
         except AIParseError as exc:
@@ -26,4 +27,5 @@ def parse(text: str, today: date | None = None, examples: dict[str, str] | None 
 
     items, unparsed = parse_text(text, today)
     items, learned = apply_examples(items, examples)
+    items = apply_for_others(items)
     return ParseResponse(source="rules", items=items, unparsed=unparsed, warning=warning, learned=learned)

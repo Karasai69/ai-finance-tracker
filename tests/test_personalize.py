@@ -44,3 +44,17 @@ def test_parse_uses_examples_without_ai():
     # по умолчанию самса — «Кафе и перекусы», но этот пользователь относит её к продуктам
     result = parse("съел самсу 500", date(2026, 11, 12), {"самсу": "products"})
     assert result.items[0].category == "products" and result.learned == 1
+
+
+def test_purchases_for_family_go_to_for_others():
+    from app.personalize import apply_for_others
+    from app.schemas import ParsedItem
+
+    items = [
+        ParsedItem(date="2026-12-04", amount=3280, category="products", kind="expense", description="продукты домой брату"),
+        ParsedItem(date="2026-12-04", amount=600, category="products", kind="expense", description="хлеб для мамы"),
+        ParsedItem(date="2026-12-04", amount=1500, category="household", kind="expense", description="хозтовары для дома"),
+        ParsedItem(date="2026-12-04", amount=1620, category="transport", kind="expense", description="такси домой"),
+        ParsedItem(date="2026-12-04", amount=9000, category="gift", kind="expense", description="подарок маме"),
+    ]
+    assert [i.category for i in apply_for_others(items)] == ["for_others", "for_others", "household", "transport", "gift"]

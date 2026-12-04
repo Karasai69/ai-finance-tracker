@@ -54,3 +54,32 @@ def apply_examples(items: list[ParsedItem], examples: dict[str, str]) -> tuple[l
             changed += 1
         result.append(item)
     return result, changed
+
+
+# «Продукты домой брату», «сок маме», «брат попросил хлеб» — покупка не для себя.
+# ИИ часто видит слово «продукты» и ставит «Продукты»; здесь это правило главнее привычек.
+_FOR_OTHERS = re.compile(
+    r"(брат[ауо]?м?|сестр[еаыу]|сестренк[еиу]|мам[еаыу]|пап[еаыу]|отц[ау]|родител[ейям]+|друг[ау]|подруг[еиу]|"
+    r"дяд[еиу]|тет[еиу]|бабушк[еиу]|дедушк[еиу]|племянник[уа]|соседу|соседке)$"
+)
+_FOR_OTHERS_PHRASE = re.compile(r"\b(попросил[аи]?|угостил[аи]?)\b")
+# Траты, которые могут быть «для другого»: еда и покупки. Такси, связь, долги и т. п. не трогаем.
+_SHOPPING = {
+    "products", "convenience", "vegetables", "fastfood", "cafe", "sweets", "nuts",
+    "household", "clothes", "other",
+}
+
+
+def is_for_others(description: str) -> bool:
+    text = (description or "").lower().replace("ё", "е")
+    words = re.findall(r"[^\W\d_]+", text)
+    return any(_FOR_OTHERS.match(w) for w in words) or bool(_FOR_OTHERS_PHRASE.search(text))
+
+
+def apply_for_others(items: list[ParsedItem]) -> list[ParsedItem]:
+    result = []
+    for item in items:
+        if item.category in _SHOPPING and is_for_others(item.description):
+            item = ParsedItem(**{**item.model_dump(), "category": "for_others"})
+        result.append(item)
+    return result
