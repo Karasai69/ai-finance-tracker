@@ -973,12 +973,17 @@ body[data-screen="stats"] .savings, body[data-screen="stats"] .year { display: b
 .dp-quick.strong:hover { background: var(--wine); }
 
 /* ---------- Копировать день и вставить ---------- */
-.day-clip { margin-top: 14px; }
-.day-clip:empty { display: none; }
-.day-clip.active { padding: 12px; background: rgba(220, 184, 102, .16); border: 1px dashed var(--ochre); border-radius: 3px; }
-.day-clip-note { margin: 0 0 10px; font-size: 14px; }
-.day-clip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.day-clip-actions .btn { padding: 7px 14px; font-size: 14px; }
+.eg { margin-top: 12px; border: 1px solid var(--rule); border-radius: 3px; background: var(--sheet); }
+.eg-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 7px 10px;
+  background: rgba(220, 184, 102, .16); border-bottom: 1px solid var(--rule); font-size: 13px; color: var(--muted); }
+.eg-head strong { font: 700 14px var(--num); color: var(--wine); }
+.eg .cal-it { padding-left: 10px; padding-right: 10px; }
+.eg-foot { padding: 8px 10px; border-top: 1px dashed var(--rule); }
+.eg-open { padding: 5px 12px; font-size: 13.5px; }
+.eg-form label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); max-width: 220px; }
+.eg-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.eg-actions .btn { padding: 6px 14px; font-size: 14px; }
+.eg-note { display: block; margin-top: 6px; font-size: 13px; color: var(--brick); }
 
 /* ---------- Сводка: полоска категории по частям и подписи, на что ушли деньги ---------- */
 .cal-it .cal-seg { display: flex; gap: 2px; height: 9px; margin-top: 6px; border-radius: 2px; overflow: hidden; }

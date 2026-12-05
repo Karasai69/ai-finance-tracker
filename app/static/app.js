@@ -1012,17 +1012,7 @@ function renderCalendarDay(day, items) {
     el("p", { class: "cal-sub" }, count ? `${count} ${word}` : "Записей нет"),
     spent ? el("p", { class: "cal-total" }, money(spent)) : null,
   );
-  for (const row of items) {
-    const sign = kindSign(row.kind);
-    panel.append(el("button", { type: "button", class: "cal-it", title: "Изменить запись", onclick: () => openEditor(label, [row]) },
-      el("i", { style: `background:${CAL_COLOR[row.category] || "#c9d3cc"}` }),
-      el("span", {}, row.counterparty || row.description || state.names[row.category],
-        row.counterparty || (row.description && row.description.toLowerCase() !== (state.names[row.category] || "").toLowerCase())
-          ? el("small", {}, state.names[row.category] || row.category) : null),
-      el("b", { class: row.kind }, sign + money(row.amount)),
-    ));
-  }
-  panel.append(dayClipboard(day, items));
+  for (const group of entryGroups(items)) panel.append(entryGroup(day, label, group));
   panel.append(el("button", { type: "button", class: "link-btn cal-add", onclick: () => {
     $("date").value = day;
     $("text").focus();
@@ -1031,9 +1021,92 @@ function renderCalendarDay(day, items) {
   return panel;
 }
 
-// ---------- Копировать день и вставить в другой ----------
-// Записали траты не на тот день: «Копировать день» → открыть нужный день → «Перенести сюда».
-// «Вставить копию» оставляет записи и на старом дне (удобно для одинаковых дней).
+// ---------- Группы «Записано в 23:40» и перенос группы на другой день ----------
+// Всё, что сохранено одним нажатием, — одна группа. Забыл поменять дату — переносишь
+// только эту группу, а не весь день. Время берётся из created_at (сервер хранит его в UTC).
+
+function savedAt(row) {
+  if (!row.created_at) return null;
+  const iso = /[zZ]|[+-]\d\d:?\d\d$/.test(row.created_at) ? row.created_at : row.created_at + "Z";
+  const t = new Date(iso);
+  return Number.isNaN(t.getTime()) ? null : t;
+}
+
+function entryGroups(items) {
+  const sorted = [...items].sort((a, b) => (savedAt(a)?.getTime() || 0) - (savedAt(b)?.getTime() || 0) || a.id - b.id);
+  const groups = [];
+  for (const row of sorted) {
+    const t = savedAt(row)?.getTime() || 0;
+    const last = groups[groups.length - 1];
+    // Записи одного сохранения идут подряд; 2 минуты — с запасом на медленный интернет
+    if (last && t - last.end <= 120000) {
+      last.rows.push(row);
+      last.end = t;
+    } else {
+      groups.push({ rows: [row], start: t, end: t });
+    }
+  }
+  return groups;
+}
+
+function entryRow(label, row) {
+  const sign = kindSign(row.kind);
+  return el("button", { type: "button", class: "cal-it", title: "Изменить запись", onclick: () => openEditor(label, [row]) },
+    el("i", { style: `background:${CAL_COLOR[row.category] || "#c9d3cc"}` }),
+    el("span", {}, row.counterparty || row.description || state.names[row.category],
+      row.counterparty || (row.description && row.description.toLowerCase() !== (state.names[row.category] || "").toLowerCase())
+        ? el("small", {}, state.names[row.category] || row.category) : null),
+    el("b", { class: row.kind }, sign + money(row.amount)),
+  );
+}
+
+function entryGroup(day, label, group) {
+  const { rows } = group;
+  const time = group.start ? new Date(group.start).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
+  const spent = rows.filter((r) => r.kind === "expense").reduce((s, r) => s + r.amount, 0);
+  const box = el("section", { class: "eg" },
+    el("div", { class: "eg-head" },
+      el("strong", {}, time ? `Записано в ${time}` : "Записи"),
+      el("span", {}, `${rows.length} ${recordsWord(rows.length)}${spent ? ` · ${money(spent)}` : ""}`)),
+    ...rows.map((r) => entryRow(label, r)));
+
+  const prev = new Date(day + "T00:00");
+  prev.setDate(prev.getDate() - 1);
+  const target = el("input", { type: "date", value: isoOf(prev), "aria-label": "На какой день" });
+  const note = el("span", { class: "eg-note", role: "status" });
+  const move = el("button", { type: "button", class: "btn primary" }, "Перенести");
+  const copy = el("button", { type: "button", class: "btn ghost" }, "Копировать");
+  const cancel = el("button", { type: "button", class: "link-btn" }, "Отмена");
+  const form = el("div", { class: "eg-form", hidden: "" },
+    el("label", {}, "На какой день", target), el("div", { class: "eg-actions" }, move, copy, cancel), note);
+  const open = el("button", { type: "button", class: "btn ghost eg-open" }, "Перенести на другой день");
+  open.addEventListener("click", () => { form.hidden = false; open.hidden = true; });
+  cancel.addEventListener("click", () => { form.hidden = true; open.hidden = false; note.textContent = ""; });
+
+  const run = (asMove) => async () => {
+    const to = target.value;
+    if (!to) return (note.textContent = "Выберите день");
+    if (to === day) return (note.textContent = "Это тот же самый день");
+    move.disabled = copy.disabled = true;
+    try {
+      if (asMove) {
+        await Promise.all(rows.map((r) => api(`/api/transactions/${r.id}`, { method: "PATCH", body: JSON.stringify({ date: to }) })));
+      } else {
+        await api("/api/transactions", { method: "POST",
+          body: JSON.stringify({ items: rows.map((r) => ({ ...restorable(r), date: to })) }) });
+      }
+      showUndo(`${rows.length} ${recordsWord(rows.length)} ${asMove ? "перенесено" : "скопировано"} на ${shortDay(to)}`, null);
+      await refresh();
+    } catch (error) {
+      move.disabled = copy.disabled = false;
+      note.textContent = error.message;
+    }
+  };
+  move.addEventListener("click", run(true));
+  copy.addEventListener("click", run(false));
+  box.append(el("div", { class: "eg-foot" }, open, form));
+  return box;
+}
 
 const shortDay = (iso) => new Date(iso + "T00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
 
@@ -1042,50 +1115,6 @@ function recordsWord(n) {
     : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? "записи" : "записей";
 }
 
-function dayClipboard(day, items) {
-  const box = el("div", { class: "day-clip" });
-  const clip = state.clip;
-  if (clip && clip.day !== day) {
-    const note = el("p", { class: "day-clip-note" }, `Скопировано: ${shortDay(clip.day)}, ${clip.rows.length} ${recordsWord(clip.rows.length)}`);
-    const move = el("button", { type: "button", class: "btn primary" }, "Перенести сюда");
-    const copy = el("button", { type: "button", class: "btn ghost" }, "Вставить копию");
-    const cancel = el("button", { type: "button", class: "link-btn" }, "Отмена");
-    const run = (asMove) => async () => {
-      move.disabled = copy.disabled = true;
-      try {
-        if (asMove) {
-          await Promise.all(clip.rows.map((r) =>
-            api(`/api/transactions/${r.id}`, { method: "PATCH", body: JSON.stringify({ date: day }) })));
-        } else {
-          await api("/api/transactions", { method: "POST",
-            body: JSON.stringify({ items: clip.rows.map((r) => ({ ...restorable(r), date: day })) }) });
-        }
-        state.clip = null;
-        showUndo(asMove ? `Записи перенесены на ${shortDay(day)}` : `Записи скопированы на ${shortDay(day)}`, null);
-        await refresh();
-      } catch (error) {
-        move.disabled = copy.disabled = false;
-        note.textContent = error.message;
-      }
-    };
-    move.addEventListener("click", run(true));
-    copy.addEventListener("click", run(false));
-    cancel.addEventListener("click", () => { state.clip = null; renderCalendar(state.rows); });
-    box.classList.add("active");
-    box.append(note, el("div", { class: "day-clip-actions" }, move, copy, cancel));
-  } else if (clip && clip.day === day) {
-    box.classList.add("active");
-    box.append(
-      el("p", { class: "day-clip-note" }, "День скопирован. Откройте нужный день в календаре и нажмите «Перенести сюда» или «Вставить копию»."),
-      el("button", { type: "button", class: "link-btn", onclick: () => { state.clip = null; renderCalendar(state.rows); } }, "Отмена"));
-  } else if (items.length) {
-    box.append(el("button", { type: "button", class: "link-btn", onclick: () => {
-      state.clip = { day, rows: items.map((r) => ({ ...r })) };
-      renderCalendar(state.rows);
-    } }, "Копировать день"));
-  }
-  return box;
-}
 
 // ---------- Таблица для телефона: категории × недели ----------
 
