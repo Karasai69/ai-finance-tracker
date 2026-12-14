@@ -2,6 +2,7 @@ import base64
 import csv
 import hashlib
 import io
+import uuid
 from datetime import date
 from pathlib import Path
 
@@ -176,9 +177,11 @@ def parse_text(body: ParseRequest, user: User = Depends(get_current_user), db: S
 def create_transactions(
     body: SaveRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
+    batch = uuid.uuid4().hex[:16]  # одно нажатие «Сохранить» — одна группа в календаре
     rows = [
         Transaction(
             user_id=user.id,
+            batch=batch,
             date=item.date,
             amount=item.amount,
             category=item.category,

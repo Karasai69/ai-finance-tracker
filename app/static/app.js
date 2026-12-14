@@ -187,6 +187,7 @@ async function parseText() {
     });
     state.preview = result.items;
     state.rawText = text;
+    $("dup-warn").hidden = true;
     $("source").textContent = (result.source === "ai" ? "(разобрал ИИ" : "(простой разбор")
       + (result.learned ? `, учтены ваши прошлые исправления: ${result.learned})` : ")");
     renderPreview();
@@ -202,9 +203,43 @@ async function parseText() {
   }
 }
 
-async function savePreview() {
+// Защита от «забыл поменять дату»: если на этот же день только что уже что-то сохранено,
+// перед сохранением спрашиваем, точно ли сюда, и даём одной кнопкой выбрать вчера.
+const RECENT_MS = 15 * 60 * 1000;
+
+function recentSaveOn(day) {
+  const now = Date.now();
+  // batch есть только у записей, сохранённых кнопкой; демо-данные и импорт не считаются
+  return state.rows.some((r) => r.batch && r.date === day && now - (savedAt(r)?.getTime() || 0) < RECENT_MS);
+}
+
+function askDayBeforeSave(day) {
+  const box = $("dup-warn");
+  const prev = new Date(day + "T00:00");
+  prev.setDate(prev.getDate() - 1);
+  const yesterday = isoOf(prev);
+  box.replaceChildren(
+    el("p", {}, el("strong", {}, `На ${shortDay(day)} вы только что уже сохраняли записи.`),
+      " Точно этот день? Если записываете траты за другой день, выберите его."),
+    el("div", { class: "eg-actions" },
+      el("button", { type: "button", class: "btn primary", onclick: () => savePreview({ confirmed: true }) },
+        `Да, на ${shortDay(day)}`),
+      el("button", { type: "button", class: "btn ghost", onclick: () => {
+        state.preview.forEach((item) => { if (item.date === day) item.date = yesterday; });
+        renderPreview();
+        savePreview({ confirmed: true });
+      } }, `На ${shortDay(yesterday)}`),
+      el("button", { type: "button", class: "link-btn", onclick: () => { box.hidden = true; } }, "Поменяю сам")));
+  box.hidden = false;
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function savePreview(options = {}) {
   const items = state.preview.filter((item) => item.amount > 0);
   if (!items.length) return setStatus("Нечего сохранять: у записей нет суммы", true);
+  const repeatDay = [...new Set(items.map((i) => i.date))].find(recentSaveOn);
+  if (repeatDay && !options.confirmed) return askDayBeforeSave(repeatDay);
+  $("dup-warn").hidden = true;
   $("save").disabled = true;
   try {
     await api("/api/transactions", { method: "POST", body: JSON.stringify({ items, raw_text: state.rawText }) });
@@ -1012,7 +1047,12 @@ function renderCalendarDay(day, items) {
     el("p", { class: "cal-sub" }, count ? `${count} ${word}` : "Записей нет"),
     spent ? el("p", { class: "cal-total" }, money(spent)) : null,
   );
+  if (state.pick && state.pick.day !== day) state.pick = null;
+  if (items.length && !state.pick) {
+    panel.append(el("button", { type: "button", class: "link-btn pick-start", onclick: () => startPick(day) }, "Выбрать записи"));
+  }
   for (const group of entryGroups(items)) panel.append(entryGroup(day, label, group));
+  if (state.pick) panel.append(pickBar(day, items));
   panel.append(el("button", { type: "button", class: "link-btn cal-add", onclick: () => {
     $("date").value = day;
     $("text").focus();
@@ -1021,9 +1061,10 @@ function renderCalendarDay(day, items) {
   return panel;
 }
 
-// ---------- Группы «Записано в 23:40» и перенос группы на другой день ----------
-// Всё, что сохранено одним нажатием, — одна группа. Забыл поменять дату — переносишь
-// только эту группу, а не весь день. Время берётся из created_at (сервер хранит его в UTC).
+// ---------- Группы «Записано в 23:40», выбор записей и перенос на другой день ----------
+// Группа — одно нажатие «Сохранить» (поле batch). У старых записей номера нет — делим по точному
+// времени сохранения: всё из одного нажатия сервер записывает с одинаковым created_at.
+// «Выбрать записи» включает галочки: отмечаешь нужные и переносишь или копируешь на другой день.
 
 function savedAt(row) {
   if (!row.created_at) return null;
@@ -1033,26 +1074,27 @@ function savedAt(row) {
 }
 
 function entryGroups(items) {
-  const sorted = [...items].sort((a, b) => (savedAt(a)?.getTime() || 0) - (savedAt(b)?.getTime() || 0) || a.id - b.id);
-  const groups = [];
-  for (const row of sorted) {
-    const t = savedAt(row)?.getTime() || 0;
-    const last = groups[groups.length - 1];
-    // Записи одного сохранения идут подряд; 2 минуты — с запасом на медленный интернет
-    if (last && t - last.end <= 120000) {
-      last.rows.push(row);
-      last.end = t;
-    } else {
-      groups.push({ rows: [row], start: t, end: t });
-    }
+  const groups = new Map();
+  for (const row of items) {
+    const key = row.batch || `t:${row.created_at || ""}`;
+    if (!groups.has(key)) groups.set(key, { rows: [], start: Infinity });
+    const g = groups.get(key);
+    g.rows.push(row);
+    g.start = Math.min(g.start, savedAt(row)?.getTime() || 0);
   }
-  return groups;
+  return [...groups.values()].sort((a, b) => a.start - b.start);
 }
 
-function entryRow(label, row) {
+function entryRow(label, row, pick) {
   const sign = kindSign(row.kind);
-  return el("button", { type: "button", class: "cal-it", title: "Изменить запись", onclick: () => openEditor(label, [row]) },
-    el("i", { style: `background:${CAL_COLOR[row.category] || "#c9d3cc"}` }),
+  const picked = pick?.ids.has(row.id);
+  const onclick = pick
+    ? () => { picked ? pick.ids.delete(row.id) : pick.ids.add(row.id); renderCalendar(state.rows); }
+    : () => openEditor(label, [row]);
+  return el("button", { type: "button", class: `cal-it${pick ? " picking" : ""}${picked ? " picked" : ""}`,
+    title: pick ? "Отметить запись" : "Изменить запись", "aria-pressed": pick ? String(!!picked) : null, onclick },
+    pick ? el("span", { class: "pick-box", "aria-hidden": "true" }, picked ? "✓" : "")
+      : el("i", { style: `background:${CAL_COLOR[row.category] || "#c9d3cc"}` }),
     el("span", {}, row.counterparty || row.description || state.names[row.category],
       row.counterparty || (row.description && row.description.toLowerCase() !== (state.names[row.category] || "").toLowerCase())
         ? el("small", {}, state.names[row.category] || row.category) : null),
@@ -1060,29 +1102,49 @@ function entryRow(label, row) {
   );
 }
 
-function entryGroup(day, label, group) {
-  const { rows } = group;
-  const time = group.start ? new Date(group.start).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
-  const spent = rows.filter((r) => r.kind === "expense").reduce((s, r) => s + r.amount, 0);
-  const box = el("section", { class: "eg" },
-    el("div", { class: "eg-head" },
-      el("strong", {}, time ? `Записано в ${time}` : "Записи"),
-      el("span", {}, `${rows.length} ${recordsWord(rows.length)}${spent ? ` · ${money(spent)}` : ""}`)),
-    ...rows.map((r) => entryRow(label, r)));
-
+function startPick(day, ids = []) {
   const prev = new Date(day + "T00:00");
   prev.setDate(prev.getDate() - 1);
-  const target = el("input", { type: "date", value: isoOf(prev), "aria-label": "На какой день" });
+  state.pick = { day, ids: new Set(ids), to: isoOf(prev) };
+  renderCalendar(state.rows);
+}
+
+function entryGroup(day, label, group) {
+  const { rows } = group;
+  const pick = state.pick?.day === day ? state.pick : null;
+  const time = group.start ? new Date(group.start).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : "";
+  const spent = rows.filter((r) => r.kind === "expense").reduce((s, r) => s + r.amount, 0);
+  const all = pick && rows.every((r) => pick.ids.has(r.id));
+  const head = el("div", { class: "eg-head" },
+    el("strong", {}, time ? `Записано в ${time}` : "Записи"),
+    el("span", {}, `${rows.length} ${recordsWord(rows.length)}${spent ? ` · ${money(spent)}` : ""}`));
+  if (pick) {
+    head.append(el("button", { type: "button", class: "link-btn eg-all", onclick: () => {
+      rows.forEach((r) => (all ? pick.ids.delete(r.id) : pick.ids.add(r.id)));
+      renderCalendar(state.rows);
+    } }, all ? "снять" : "выбрать все"));
+  }
+  const box = el("section", { class: "eg" }, head, ...rows.map((r) => entryRow(label, r, pick)));
+  if (!pick) {
+    box.append(el("div", { class: "eg-foot" },
+      el("button", { type: "button", class: "btn ghost eg-open", onclick: () => startPick(day, rows.map((r) => r.id)) },
+        "Перенести на другой день")));
+  }
+  return box;
+}
+
+// Нижняя панель режима выбора: сколько выбрано, на какой день, перенести или копировать
+function pickBar(day, items) {
+  const pick = state.pick;
+  const chosen = items.filter((r) => pick.ids.has(r.id));
+  const spent = chosen.filter((r) => r.kind === "expense").reduce((s, r) => s + r.amount, 0);
+  const target = el("input", { type: "date", value: pick.to, "aria-label": "На какой день" });
+  target.addEventListener("change", () => { pick.to = target.value; });
   const note = el("span", { class: "eg-note", role: "status" });
   const move = el("button", { type: "button", class: "btn primary" }, "Перенести");
   const copy = el("button", { type: "button", class: "btn ghost" }, "Копировать");
-  const cancel = el("button", { type: "button", class: "link-btn" }, "Отмена");
-  const form = el("div", { class: "eg-form", hidden: "" },
-    el("label", {}, "На какой день", target), el("div", { class: "eg-actions" }, move, copy, cancel), note);
-  const open = el("button", { type: "button", class: "btn ghost eg-open" }, "Перенести на другой день");
-  open.addEventListener("click", () => { form.hidden = false; open.hidden = true; });
-  cancel.addEventListener("click", () => { form.hidden = true; open.hidden = false; note.textContent = ""; });
-
+  const cancel = el("button", { type: "button", class: "link-btn", onclick: () => { state.pick = null; renderCalendar(state.rows); } }, "Отмена");
+  if (!chosen.length) move.disabled = copy.disabled = true;
   const run = (asMove) => async () => {
     const to = target.value;
     if (!to) return (note.textContent = "Выберите день");
@@ -1090,12 +1152,13 @@ function entryGroup(day, label, group) {
     move.disabled = copy.disabled = true;
     try {
       if (asMove) {
-        await Promise.all(rows.map((r) => api(`/api/transactions/${r.id}`, { method: "PATCH", body: JSON.stringify({ date: to }) })));
+        await Promise.all(chosen.map((r) => api(`/api/transactions/${r.id}`, { method: "PATCH", body: JSON.stringify({ date: to }) })));
       } else {
         await api("/api/transactions", { method: "POST",
-          body: JSON.stringify({ items: rows.map((r) => ({ ...restorable(r), date: to })) }) });
+          body: JSON.stringify({ items: chosen.map((r) => ({ ...restorable(r), date: to })) }) });
       }
-      showUndo(`${rows.length} ${recordsWord(rows.length)} ${asMove ? "перенесено" : "скопировано"} на ${shortDay(to)}`, null);
+      state.pick = null;
+      showUndo(`${chosen.length} ${recordsWord(chosen.length)} ${asMove ? "перенесено" : "скопировано"} на ${shortDay(to)}`, null);
       await refresh();
     } catch (error) {
       move.disabled = copy.disabled = false;
@@ -1104,8 +1167,12 @@ function entryGroup(day, label, group) {
   };
   move.addEventListener("click", run(true));
   copy.addEventListener("click", run(false));
-  box.append(el("div", { class: "eg-foot" }, open, form));
-  return box;
+  return el("div", { class: "pick-bar" },
+    el("p", { class: "pick-count" }, chosen.length
+      ? `Выбрано ${chosen.length} ${recordsWord(chosen.length)}${spent ? ` · ${money(spent)}` : ""}`
+      : "Отметьте записи, которые нужно перенести"),
+    el("label", {}, "На какой день", target),
+    el("div", { class: "eg-actions" }, move, copy, cancel), note);
 }
 
 const shortDay = (iso) => new Date(iso + "T00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
@@ -2154,8 +2221,8 @@ function setupInstall() {
 async function init() {
   $("date").value = todayISO();
   $("parse").addEventListener("click", parseText);
-  $("save").addEventListener("click", savePreview);
-  $("cancel").addEventListener("click", () => { state.preview = []; renderPreview(); setStatus(""); });
+  $("save").addEventListener("click", () => savePreview());
+  $("cancel").addEventListener("click", () => { state.preview = []; $("dup-warn").hidden = true; renderPreview(); setStatus(""); });
   setupDatePicker();
   $("prev-month").addEventListener("click", () => flipMonth(-1));
   $("next-month").addEventListener("click", () => flipMonth(1));

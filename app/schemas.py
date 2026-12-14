@@ -81,6 +81,7 @@ class TransactionOut(ParsedItem):
 
     id: int
     created_at: datetime
+    batch: str | None = None
 
 
 class Savings(BaseModel):

@@ -995,3 +995,28 @@ body[data-screen="stats"] .savings, body[data-screen="stats"] .year { display: b
 .cal-cat:hover .cal-leg, .cal-cat:hover .cal-leg-it { color: var(--ink); }
 .cal-cat { align-items: start; }
 .cal-cat > i { margin-top: 7px; }
+
+/* ---------- Выбор записей и перенос на другой день ---------- */
+.pick-start { display: inline-block; margin-top: 4px; font-size: 14px; }
+.eg-head .eg-all { margin-left: 8px; font-size: 13px; }
+.cal-it.picking { cursor: pointer; }
+.cal-it.picked { background: rgba(122, 31, 51, .07); }
+.pick-box {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; flex: none;
+  border: 1.5px solid var(--ochre); border-radius: 3px; background: #fff;
+  font-size: 13px; font-weight: 700; line-height: 1; color: #fff;
+}
+.cal-it.picked .pick-box { background: var(--teal); border-color: var(--teal); color: #fff; }
+.pick-bar {
+  position: sticky; bottom: 8px; z-index: 5; margin-top: 12px; padding: 12px;
+  background: var(--sheet); border: 1px solid var(--ochre); border-top: 3px solid var(--ochre); border-radius: 3px;
+  box-shadow: 0 8px 22px rgba(74, 21, 36, .18);
+}
+.pick-count { margin: 0 0 8px; font-weight: 600; font-size: 14.5px; }
+.pick-bar label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); max-width: 220px; }
+@media (max-width: 720px) { .pick-bar { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+
+/* ---------- «На этот день вы только что уже сохраняли» ---------- */
+.dup-warn { margin: 12px 0 0; padding: 12px; border-left: 3px solid var(--brick); background: rgba(178, 58, 42, .07); font-size: 14px; }
+.dup-warn p { margin: 0 0 8px; }
+.cal-it.picking { grid-template-columns: 18px 1fr auto; }

@@ -495,3 +495,17 @@ def test_bcc_borrow_adds_to_balance_and_tracks_what_to_return(make_client):
     assert s["borrowed_total"] == 60000  # осталось вернуть за всё время
     assert s["income"] == 100000 and s["expense"] == 10000  # это не доход и не расход
     assert s["balance"] == 100000 - 10000 + 30000
+
+
+def test_each_save_is_its_own_batch(client):
+    one = client.post("/api/transactions", json={"items": [
+        {"date": "2026-12-14", "amount": 500, "category": "fastfood", "description": "самса"},
+        {"date": "2026-12-14", "amount": 300, "category": "transport", "description": "автобус"},
+    ]}).json()
+    two = client.post("/api/transactions", json={"items": [
+        {"date": "2026-12-14", "amount": 900, "category": "cafe", "description": "кофе"},
+    ]}).json()
+    assert one[0]["batch"] and one[0]["batch"] == one[1]["batch"]
+    assert two[0]["batch"] != one[0]["batch"]
+    listed = client.get("/api/transactions", params={"month": "2026-12"}).json()
+    assert len({r["batch"] for r in listed}) == 2
