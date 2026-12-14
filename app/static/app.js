@@ -788,6 +788,18 @@ function renderDayStats(rows) {
   box.hidden = false;
 }
 
+// Нажал на день в календаре — новые записи пойдут на этот день. Вернулся ко всему месяцу — снова сегодня.
+function syncEntryDate() {
+  const sel = state.calSel;
+  const day = sel && sel.kind === "day" && sel.from <= todayISO() ? sel.from : todayISO();
+  const input = $("date");
+  if (input.value === day) return;
+  input.value = day;
+  input.classList.remove("date-flash");
+  void input.offsetWidth; // перезапуск подсветки
+  input.classList.add("date-flash");
+}
+
 function renderCalendar(rows) {
   renderDayStats(rows);
   const box = $("view-calendar");
@@ -815,6 +827,7 @@ function renderCalendar(rows) {
     hideCalTip();
     const same = sel && next && sel.from === next.from && sel.to === next.to;
     state.calSel = same ? null : next; // повторное нажатие — обратно ко всему месяцу
+    syncEntryDate();
     renderCalendar(state.rows);
   };
 
@@ -945,7 +958,7 @@ function plural(n, one, few, many) {
 
 function backToMonth() {
   return el("button", { type: "button", class: "link-btn cal-back",
-    onclick: () => { state.calSel = null; renderCalendar(state.rows); } }, "← Весь месяц");
+    onclick: () => { state.calSel = null; syncEntryDate(); renderCalendar(state.rows); } }, "← Весь месяц");
 }
 
 // Сводка за месяц или неделю: по категориям, как «Куда ушли деньги», но с числом записей

@@ -1020,3 +1020,8 @@ body[data-screen="stats"] .savings, body[data-screen="stats"] .year { display: b
 .dup-warn { margin: 12px 0 0; padding: 12px; border-left: 3px solid var(--brick); background: rgba(178, 58, 42, .07); font-size: 14px; }
 .dup-warn p { margin: 0 0 8px; }
 .cal-it.picking { grid-template-columns: 18px 1fr auto; }
+
+/* Дата в поле ввода сменилась от нажатия на день календаря — коротко подсвечиваем */
+.date-flash { animation: date-flash 1.2s ease-out; }
+@keyframes date-flash { 0%, 30% { background-color: rgba(220, 184, 102, .45); box-shadow: 0 0 0 3px rgba(220, 184, 102, .5); } 100% { background-color: #fff; box-shadow: none; } }
+@media (prefers-reduced-motion: reduce) { .date-flash { animation: none; } }
