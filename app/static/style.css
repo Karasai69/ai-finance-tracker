@@ -1025,3 +1025,16 @@ body[data-screen="stats"] .savings, body[data-screen="stats"] .year { display: b
 .date-flash { animation: date-flash 1.2s ease-out; }
 @keyframes date-flash { 0%, 30% { background-color: rgba(220, 184, 102, .45); box-shadow: 0 0 0 3px rgba(220, 184, 102, .5); } 100% { background-color: #fff; box-shadow: none; } }
 @media (prefers-reduced-motion: reduce) { .date-flash { animation: none; } }
+
+/* ---------- История долга: когда дал и когда вернули ---------- */
+.debt-history { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px dashed var(--rule); }
+.debt-history li { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: baseline;
+  padding: 6px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.debt-history li:last-child { border-bottom: 0; }
+.dh-date { color: var(--muted); font-size: 13px; }
+.dh-what small { color: var(--muted); }
+.debt-history b { font: 700 14.5px var(--num); white-space: nowrap; }
+.debt-history li.lend b { color: var(--ochre); }
+.debt-history li.repaid b { color: var(--teal-2); }
+.debt-closed-item .debt-history { margin: 0 0 8px; }
+.dh-toggle { margin-left: 8px; font-size: 13px; }

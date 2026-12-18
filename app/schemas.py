@@ -151,6 +151,15 @@ class YearOverview(BaseModel):
     first_year: int | None  # с какого года есть записи
 
 
+class DebtEvent(BaseModel):
+    """Одна запись в истории долга: когда дал или когда вернули."""
+
+    date: date_type
+    kind: str  # lend — дал, repaid — вернул
+    amount: float
+    description: str = ""
+
+
 class Debt(BaseModel):
     person: str
     lent: float
@@ -158,6 +167,7 @@ class Debt(BaseModel):
     balance: float
     since: date_type
     last: date_type
+    history: list[DebtEvent] = []
 
 
 class BudgetIn(BaseModel):

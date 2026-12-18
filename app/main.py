@@ -32,6 +32,7 @@ from app.ratelimit import insights_limiter, speech_limiter
 from app.personalize import build_examples
 from app.models import Budget, Transaction, User
 from app.schemas import (
+    DebtEvent,
     BudgetIn,
     BudgetOut,
     CategoryTotal,
@@ -478,6 +479,7 @@ def debts(user: User = Depends(get_current_user), db: Session = Depends(get_db))
             debt.repaid += amount
         debt.last = row.date
         debt.balance = round(debt.lent - debt.repaid, 2)
+        debt.history.append(DebtEvent(date=row.date, kind=row.kind, amount=amount, description=row.description or ""))
     return sorted(people.values(), key=lambda d: (-d.balance, d.person))
 
 

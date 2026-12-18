@@ -494,12 +494,35 @@ function debtRemover(debt) {
   return { button, panel };
 }
 
+// История долга: в какой день дал и в какой день сколько вернули
+const debtDay = (iso) => new Date(iso + "T00:00").toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+
+function debtHistory(debt) {
+  return el("ul", { class: "debt-history" }, ...(debt.history || []).map((e) => el("li", { class: e.kind },
+    el("span", { class: "dh-date" }, debtDay(e.date)),
+    el("span", { class: "dh-what" }, e.kind === "lend" ? "дал" : "вернул",
+      e.description && !/^(дал|вернул)( долг)?$/i.test(e.description.trim()) ? el("small", {}, ` · ${e.description}`) : null),
+    el("b", {}, `${e.kind === "lend" ? "" : "−"}${money(e.amount)}`))));
+}
+
+function lastRepaid(debt) {
+  const back = (debt.history || []).filter((e) => e.kind === "repaid");
+  return back.length ? back[back.length - 1].date : null;
+}
+
 function closedDebtRow(debt) {
   const r = debtRemover(debt);
+  const last = lastRepaid(debt);
+  const history = debtHistory(debt);
+  history.hidden = true;
+  const more = el("button", { type: "button", class: "link-btn dh-toggle", onclick: () => {
+    history.hidden = !history.hidden;
+    more.textContent = history.hidden ? "история" : "скрыть";
+  } }, "история");
   return el("div", { class: "debt-closed-item" },
     el("div", { class: "debt-closed" }, el("span", {}, debt.person),
-      el("span", {}, `${money(debt.lent)} — вернул полностью`, r.button)),
-    r.panel);
+      el("span", {}, `${money(debt.lent)} — вернул полностью${last ? ` ${debtDay(last)}` : ""}`, more, r.button)),
+    history, r.panel);
 }
 
 function renderDebts() {
@@ -549,12 +572,14 @@ function renderDebts() {
       el("div", { class: "debt-main" },
         el("span", { class: "debt-avatar", "aria-hidden": "true" }, debt.person.trim()[0]?.toUpperCase() || "?"),
         el("div", {}, el("b", {}, debt.person), el("div", { class: "debt-since" },
-          `дал ${money(debt.lent)} · с ${since}`, debt.repaid ? ` · вернул ${money(debt.repaid)}` : "")),
+          `дал ${money(debt.lent)} · с ${since}`,
+          debt.repaid ? ` · вернул ${money(debt.repaid)}, последний раз ${debtDay(lastRepaid(debt))}` : "")),
         el("strong", { class: "lend" }, money(debt.balance)),
         toggle,
       ),
       debt.repaid ? el("div", { class: "debt-progress", title: `Вернул ${Math.round(share)}%` },
         el("span", { style: `width:${share.toFixed(1)}%` })) : null,
+      (debt.history || []).length > 1 ? debtHistory(debt) : null,
       form,
       remove.panel,
       el("div", { class: "debt-foot" }, remove.button),

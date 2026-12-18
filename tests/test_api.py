@@ -509,3 +509,16 @@ def test_each_save_is_its_own_batch(client):
     assert two[0]["batch"] != one[0]["batch"]
     listed = client.get("/api/transactions", params={"month": "2026-12"}).json()
     assert len({r["batch"] for r in listed}) == 2
+
+
+def test_debt_history_shows_when_repaid(client):
+    client.post("/api/transactions", json={"items": [
+        {"date": "2026-11-17", "amount": 20000, "category": "lend", "counterparty": "Султан"},
+        {"date": "2026-11-25", "amount": 10000, "category": "repaid", "counterparty": "султан"},
+        {"date": "2026-12-02", "amount": 9000, "category": "repaid", "counterparty": "Султан"},
+    ]})
+    [debt] = client.get("/api/debts").json()
+    assert debt["balance"] == 1000
+    assert [(h["date"], h["kind"], h["amount"]) for h in debt["history"]] == [
+        ("2026-11-17", "lend", 20000), ("2026-11-25", "repaid", 10000), ("2026-12-02", "repaid", 9000),
+    ]
